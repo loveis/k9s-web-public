@@ -1,0 +1,7 @@
+apiVersion: v2
+name: k9s-web
+description: 브라우저에서 쓰는 k9s (Node.js + SQLite, replica 1)
+type: application
+version: 0.2.0
+appVersion: "0.1.1"
+icon: https://raw.githubusercontent.com/kubernetes/kubernetes/master/logo/logo.png

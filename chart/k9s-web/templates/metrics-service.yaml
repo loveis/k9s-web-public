@@ -1,0 +1,17 @@
+{{- /* 메트릭 전용 Service. 앱 Service·Ingress 에는 9090 이 없다 */ -}}
+{{- if .Values.metrics.service.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "k9s-web.name" . }}-metrics
+  labels: {{- include "k9s-web.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: k9s-web
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: metrics
+      port: {{ .Values.metrics.service.port }}
+      targetPort: metrics
+{{- end }}

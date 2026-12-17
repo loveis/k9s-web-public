@@ -1,0 +1,78 @@
+# 시나리오별 테스트 워크로드 (이미지는 kind 노드에 이미 있는 k9s-web:dev / pause 만 사용, 외부 pull 없음)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: scalable, namespace: k9sweb-fx}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: scalable}}
+  template:
+    metadata: {labels: {app: scalable}}
+    spec:
+      containers:
+      - {name: pause, image: registry.k8s.io/pause:3.10, imagePullPolicy: IfNotPresent, resources: {requests: {cpu: 10m, memory: 8Mi}, limits: {cpu: 50m, memory: 16Mi}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: crashloop, namespace: k9sweb-fx}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: crashloop}}
+  template:
+    metadata: {labels: {app: crashloop}}
+    spec:
+      containers:
+      - name: boom
+        image: k9s-web:dev
+        imagePullPolicy: Never
+        command: [node, -e, "process.exit(3)"]
+        envFrom: [{secretRef: {name: tls-expiring}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: imagepull, namespace: k9sweb-fx}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: imagepull}}
+  template:
+    metadata: {labels: {app: imagepull}}
+    spec:
+      containers:
+      - {name: x, image: "registry.invalid/k9sweb/missing:1.0"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pending, namespace: k9sweb-fx}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: pending}}
+  template:
+    metadata: {labels: {app: pending}}
+    spec:
+      nodeSelector: {k9sweb-fixture/no-such-node: "true"}
+      containers:
+      - {name: pause, image: registry.k8s.io/pause:3.10, imagePullPolicy: IfNotPresent}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: failing-job, namespace: k9sweb-fx}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - {name: fail, image: k9s-web:dev, imagePullPolicy: Never, command: [node, -e, "process.exit(1)"]}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: nightly, namespace: k9sweb-fx}
+spec:
+  schedule: "0 3 * * *"
+  suspend: true
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+          - {name: noop, image: k9s-web:dev, imagePullPolicy: Never, command: [node, -e, "0"]}

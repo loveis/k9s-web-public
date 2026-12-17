@@ -1,0 +1,13 @@
+node_modules/
+.data/
+.tools/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+# OMC 세션 상태
+.omc/state/
+.omc/project-memory.json
+design/v1/.omc/state/
+.bkit/
+.claude/worktrees/

@@ -1,0 +1,78 @@
+image:
+  repository: docker.io/loveis/k9s-web
+  tag: ""            # 비우면 Chart.appVersion
+  pullPolicy: IfNotPresent
+
+# 서버 실행 모드. production 이면 publicOrigin 이 https:// 가 아닐 때 설치가 실패한다 (개발·port-forward 확인은 development).
+nodeEnv: production
+
+# 서버가 CSRF Origin 검사에 쓰는 외부 주소 (필수). https 면 쿠키에 Secure 와 __Host- 접두사가 붙는다.
+publicOrigin: ""
+
+# 조용한 시간·하루 요약 등 서버 시간 기준
+timezone: Asia/Seoul
+
+# Ingress 뒤에서 X-Forwarded-For 의 마지막 항목을 클라이언트 IP 로 쓸지 여부.
+# Ingress/LB 뒤에 배포하면 반드시 true 로 설정하세요. false 면 모든 요청이 프록시 IP 하나로 보여
+# IP 별 속도 제한과 (계정, IP) 로그인 잠금이 전체 사용자에게 한꺼번에 적용되어 admin 이 잠길 수 있습니다.
+# 프록시는 1단만 가정하며, 프록시가 클라이언트가 보낸 X-Forwarded-For 를 이어 붙이도록(덮어쓰지 않도록) 구성해야 합니다.
+# Ingress 없이 서비스를 직접 노출한다면 false 로 두세요 (헤더 위조 방지).
+trustProxy: false
+
+# 보호된 네임스페이스: 여기서는 exec·Secret 디코드·YAML 적용·삭제·포트포워드 명령을 모든 사용자(admin 포함)·모든 클러스터에서 막는다 (읽기는 허용).
+# 릴리스 네임스페이스(.Release.Namespace)는 항상 자동으로 더해진다 — k9s-web 의 마스터 키·DB 가 있는 곳이기 때문이다.
+# 어느 클러스터가 k9s-web 을 호스팅하는지는 네임스페이스 이름만으로 알 수 없어서 같은 이름의 네임스페이스는 다른 클러스터에서도 막힌다.
+protectedNamespaces:
+  - kube-system
+
+# 시크릿 자동 생성. true 면 existingSecret 이 없는 Secret 을 lookup 으로 유지하며 처음 한 번 무작위로 만든다 (helm install/upgrade 용).
+# GitOps(Argo CD·Flux)·helm template 은 lookup 이 비어 동기화할 때마다 마스터 키가 새로 생기고, 저장된 kubeconfig 를 읽을 수 없게 된다.
+# 그런 배포에서는 false 로 두고 masterKey.existingSecret·initialAdmin.existingSecret 을 주세요 (없으면 설치가 실패한다).
+autoGenerateSecrets: true
+
+# 마스터 키 Secret. existingSecret 을 주면 그 Secret 의 key 를 쓰고, 없으면 lookup 으로 기존 값을 유지하며 처음 한 번 생성한다.
+masterKey:
+  existingSecret: ""
+  key: master-key
+
+# 초기 admin 비밀번호 Secret (users 테이블이 비었을 때만 사용)
+initialAdmin:
+  existingSecret: ""
+  key: password
+
+persistence:
+  size: 1Gi
+  storageClass: ""
+  existingClaim: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+# 메트릭(:9090)은 앱 Service·Ingress 에 노출하지 않고 별도 Service 로만 연다 (Prometheus 가 이 Service 를 긁는다)
+metrics:
+  service:
+    enabled: true
+    port: 9090
+
+# 선택 사항. ingress-nginx 기준 WS(/ws) 장기 연결 annotation 이 기본으로 붙는다. 메트릭 포트는 Ingress 에 연결되지 않는다.
+ingress:
+  enabled: false
+  className: nginx
+  host: ""            # 비우면 publicOrigin 의 호스트
+  proxyBodySize: 10m
+  annotations: {}     # 추가·덮어쓸 annotation
+  tls:
+    secretName: ""    # 비우면 tls 절을 만들지 않는다
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }

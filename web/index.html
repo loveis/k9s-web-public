@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!-- K9s 를 웹으로 옮긴 쿠버네티스 클러스터 관리 화면 UI/UX 디자인 프로토타입 v1 (단일 파일, 가상 데이터) -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>k9s web — design v1</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('k9sweb.theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand"><span class="mk">k9</span>k9s<i>web</i></div>
+    <span class="crumb">/</span>
+    <label class="ctx" title="클러스터"><span class="dot ok" id="ctxDot"></span>
+      <select id="ctxSel"></select><span id="envChip" style="display:flex;gap:4px"></span>
+    </label>
+    <div class="nsb" id="nsBar"></div>
+    <div class="cmd" id="cmdBtn"><kbd>:</kbd><span>리소스로 이동 — pods, deploy, svc …</span></div>
+    <div class="sp"></div>
+    <div class="meta" id="meta"></div>
+    <button class="thm bell" id="bellBtn" title="알림"></button>
+    <button class="thm" id="themeBtn" title="테마 전환 (Shift+T)"></button>
+    <button class="btn s" id="helpBtn"><kbd>?</kbd> 단축키</button>
+    <button class="ubtn" id="userBtn" title="계정"></button>
+  </header>
+  <div class="body" id="body">
+    <nav class="rail" id="rail"></nav>
+    <main class="main" id="main"></main>
+    <aside class="drawer" id="drawer"></aside>
+  </div>
+  <footer class="keys" id="keys"></footer>
+</div>
+<div id="ovl"></div>
+<div id="toast"></div><div id="conn"></div>
+<div id="npw"></div>
+<div id="ctxm"></div>
+<div id="login"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

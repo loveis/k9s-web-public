@@ -1,0 +1,22 @@
+# XRay 용 네트워크 픽스처: scalable 을 고르는 Service·Ingress, 파드가 하나도 없는 셀렉터의 Service
+apiVersion: v1
+kind: Service
+metadata: {name: scalable, namespace: k9sweb-fx}
+spec:
+  selector: {app: scalable}
+  ports: [{port: 80, targetPort: 80}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ghost, namespace: k9sweb-fx}
+spec:
+  selector: {app: no-such-pods}
+  ports: [{port: 80, targetPort: 80}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: scalable, namespace: k9sweb-fx}
+spec:
+  rules:
+  - host: scalable.k9sweb.test
+    http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: scalable, port: {number: 80}}}}]}

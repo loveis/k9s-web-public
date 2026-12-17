@@ -1,0 +1,34 @@
+{{- /* 선택 Ingress. 백엔드는 앱 Service 의 http 포트뿐이다 (메트릭 포트 없음). WS 는 ingress-nginx 타임아웃 annotation 으로 유지 */ -}}
+{{- if .Values.ingress.enabled }}
+{{- /* host: ingress.host, 없으면 publicOrigin 의 호스트명(포트 제외). IP 주소는 Ingress host 로 쓸 수 없어 비운다(모든 호스트에 매칭) */ -}}
+{{- $host := default (regexReplaceAll "(:[0-9]+)?(/.*)?$" (regexReplaceAll "^https?://" (default "" .Values.publicOrigin) "") "") .Values.ingress.host }}
+{{- if regexMatch "^[0-9.]+$" $host }}{{- $host = "" }}{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "k9s-web.name" . }}
+  labels: {{- include "k9s-web.labels" . | nindent 4 }}
+  annotations:
+    {{- $ann := dict "nginx.ingress.kubernetes.io/proxy-read-timeout" "3600" "nginx.ingress.kubernetes.io/proxy-send-timeout" "3600" "nginx.ingress.kubernetes.io/proxy-body-size" .Values.ingress.proxyBodySize }}
+    {{- toYaml (merge (deepCopy .Values.ingress.annotations) $ann) | nindent 4 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.secretName }}
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    - {{- if $host }} host: {{ $host | quote }}{{ end }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "k9s-web.name" . }}
+                port:
+                  name: http
+{{- end }}

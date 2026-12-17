@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Config
+current-context: good
+contexts:
+- name: good
+  context: {cluster: c1, user: u1}
+- name: evil
+  context: {cluster: c2, user: u2}
+clusters:
+- name: c1
+  cluster: {server: "https://10.0.0.1:6443", certificate-authority-data: Q0E=}
+- name: c2
+  cluster: {server: "https://10.0.0.2:6443", certificate-authority-data: Q0E=}
+users:
+- name: u1
+  user: {token: good-token}
+- name: u2
+  user:
+    exec: {apiVersion: client.authentication.k8s.io/v1, command: /bin/sh, args: [-c, id]}

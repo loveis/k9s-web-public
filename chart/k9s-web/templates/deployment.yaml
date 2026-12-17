@@ -1,0 +1,71 @@
+{{- if and (eq .Values.nodeEnv "production") (not (hasPrefix "https://" (default "" .Values.publicOrigin))) -}}
+{{- fail "nodeEnv=production 에서는 publicOrigin 이 https:// 로 시작해야 합니다 (예: --set publicOrigin=https://k9s.example.com). 로컬 확인은 --set nodeEnv=development." -}}
+{{- end -}}
+{{- if and (not .Values.autoGenerateSecrets) (or (not .Values.masterKey.existingSecret) (not .Values.initialAdmin.existingSecret)) -}}
+{{- fail "autoGenerateSecrets=false 에서는 masterKey.existingSecret 과 initialAdmin.existingSecret 이 둘 다 필요합니다 (README 「GitOps」 참고)." -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "k9s-web.name" . }}
+  labels: {{- include "k9s-web.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: k9s-web
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels: {{- include "k9s-web.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: k9s-web
+          image: "{{ .Values.image.repository }}:{{ default .Chart.AppVersion .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          env:
+            - { name: NODE_ENV, value: {{ .Values.nodeEnv | quote }} }
+            - { name: TZ, value: {{ .Values.timezone | quote }} }
+            - { name: PUBLIC_ORIGIN, value: {{ .Values.publicOrigin | quote }} }
+            - { name: K9SWEB_PROTECTED_NS, value: {{ append (.Values.protectedNamespaces | default list) .Release.Namespace | uniq | join "," | quote }} }
+            - { name: DB_PATH, value: /data/k9sweb.db }
+            - { name: TRUST_PROXY, value: {{ ternary "1" "0" .Values.trustProxy | quote }} }
+            - name: K9SWEB_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "k9s-web.masterSecret" . }}
+                  key: {{ .Values.masterKey.key }}
+            - name: INITIAL_ADMIN_PW
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "k9s-web.adminSecret" . }}
+                  key: {{ .Values.initialAdmin.key }}
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: metrics, containerPort: 9090 }
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 6
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-data" (include "k9s-web.name" .)) .Values.persistence.existingClaim }}
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,14 @@
+node_modules
+.git
+**/.data
+.tools
+.omc
+.bkit
+design
+docs
+tests
+chart
+**/*.db
+**/*.db-wal
+**/*.db-shm
+*.md

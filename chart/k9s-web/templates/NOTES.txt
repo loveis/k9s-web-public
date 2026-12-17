@@ -1,0 +1,16 @@
+k9s web 을 설치했습니다.
+
+접속 (임시)
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "k9s-web.name" . }} 8080:{{ .Values.service.port }}
+  PUBLIC_ORIGIN 이 {{ .Values.publicOrigin }} 이므로 같은 주소로 접속해야 합니다.
+
+{{- if not .Values.trustProxy }}
+
+주의: trustProxy 가 false 입니다. Ingress/LB 뒤에 배포했다면 --set trustProxy=true 로 바꾸세요.
+  false 로 두면 모든 사용자가 프록시 IP 하나로 보여 로그인 속도 제한과 (계정, IP) 잠금이 서로를 막고,
+  공격자가 admin 을 반복해서 잠그는 DoS 가 가능해집니다. 서비스를 직접 노출할 때만 false 가 맞습니다.
+{{- end }}
+
+초기 admin 비밀번호는 Secret {{ include "k9s-web.adminSecret" . }} 의 {{ .Values.initialAdmin.key }} 키에 있습니다. 첫 로그인에서 바꿔야 합니다.
+
+마스터 키는 Secret {{ include "k9s-web.masterSecret" . }} 에 보관됩니다 (삭제·uninstall 후에도 남습니다). 이 키를 잃으면 저장된 kubeconfig·채널 비밀을 복구할 수 없으니 백업하세요.
