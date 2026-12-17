@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<!-- k9s-web Helm 저장소(GitHub Pages)의 첫 화면: 설치 방법 안내 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>k9s-web Helm 저장소</title>
+<style>
+body{font:16px/1.6 system-ui,sans-serif;max-width:760px;margin:48px auto;padding:0 20px;color:#101828}
+pre{background:#f2f4f7;border-radius:8px;padding:14px 16px;overflow:auto;font-size:14px}
+code{font-family:ui-monospace,Consolas,monospace}
+a{color:#175cd3}
+</style>
+</head>
+<body>
+<h1>k9s-web Helm 저장소</h1>
+<p>브라우저에서 쓰는 k9s. 소스는 <a href="https://github.com/loveis/k9s-web-public">github.com/loveis/k9s-web-public</a>, 이미지는 <code>docker.io/loveis/k9s-web</code> 입니다.</p>
+<h2>설치</h2>
+<pre><code>helm repo add k9s-web https://loveis.github.io/k9s-web-public
+helm repo update
+helm install k9s k9s-web/k9s-web -n k9s --create-namespace \
+  --set publicOrigin=https://k9s.example.com \
+  --set ingress.enabled=true --set trustProxy=true</code></pre>
+<p>값 설명과 GitOps(Argo CD·Flux) 배포 시 주의사항은 <a href="https://github.com/loveis/k9s-web-public#readme">README</a> 를 보세요. 차트 목록은 <a href="index.yaml">index.yaml</a> 에 있습니다.</p>
+</body>
+</html>
