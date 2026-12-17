@@ -2,19 +2,94 @@
 
 브라우저에서 쓰는 k9s. Node.js 26 + SQLite 서버가 클러스터의 K8s API 를 대신 호출하고, replica 1 Deployment + PVC 로 Helm 설치한다.
 
-## Helm 저장소로 설치
+![파드 목록과 실시간 로그](screenshots/pods-logs.png)
+
+| ConfigMap YAML 보기·편집 | 알림 규칙 |
+|---|---|
+| ![ConfigMap YAML](screenshots/configmap-yaml.png) | ![알림 설정](screenshots/notify-rules.png) |
+
+## Helm 으로 설치
+
+필요한 것: Kubernetes 1.19 이상(`networking.k8s.io/v1` Ingress), Helm 3 이상, `ReadWriteOnce` PVC 를 만들 수 있는 StorageClass. 외부에서 쓰려면 Ingress 컨트롤러(ingress-nginx 기준)와 HTTPS 인증서가 필요하다.
+
+### 1. 저장소 추가
 
 ```bash
 helm repo add k9s-web https://loveis.github.io/k9s-web-public
 helm repo update
-helm upgrade --install k9s k9s-web/k9s-web -n k9s --create-namespace \
-  --set publicOrigin=https://k9s.example.com \
-  --set ingress.enabled=true --set trustProxy=true
+helm search repo k9s-web          # 차트 버전 확인
 ```
 
-이미지는 `docker.io/loveis/k9s-web:<appVersion>`. 릴리스는 `Chart.yaml` 의 `version`(차트)·`appVersion`(이미지 태그)을 올리고 커밋한 뒤 `scripts/release.sh` 를 실행한다 — 이미지 빌드·푸시, `helm package`, `index.yaml` 갱신, `gh-pages` 브랜치 푸시까지 한다. GitHub 저장소 설정 › Pages 에서 `gh-pages` 브랜치(/root)를 게시 소스로 지정해야 한다.
+### 2-A. 바로 써 보기 (port-forward)
 
-## 빠른 시작
+```bash
+helm install k9s k9s-web/k9s-web -n k9s --create-namespace \
+  --set nodeEnv=development --set publicOrigin=http://localhost:8080
+kubectl -n k9s port-forward svc/k9s-k9s-web 8080:80     # http://localhost:8080
+```
+
+`nodeEnv=development` 는 https 가 아닌 주소를 허용하는 확인용 설정이다. 운영에는 쓰지 않는다.
+
+### 2-B. 운영 설치 (Ingress + HTTPS)
+
+`values-prod.yaml` 을 만든다. 아래는 cert-manager 로 인증서를 받는 예다.
+
+```yaml
+publicOrigin: https://k9s.example.com   # 사용자가 브라우저에 치는 주소 (CSRF 검사·쿠키 기준, https 필수)
+trustProxy: true                        # Ingress 뒤에서는 true (로그인 잠금이 실제 IP 기준이 된다)
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  tls:
+    secretName: k9s-web-tls
+persistence:
+  size: 1Gi
+  storageClass: ""                      # 비우면 기본 StorageClass
+```
+
+```bash
+helm install k9s k9s-web/k9s-web -n k9s --create-namespace -f values-prod.yaml
+kubectl -n k9s rollout status deploy/k9s-k9s-web
+```
+
+Ingress host 는 `publicOrigin` 의 호스트로 자동으로 정해진다. DNS 가 Ingress 컨트롤러를 가리키게 해 둔다.
+
+### 3. 첫 로그인과 마스터 키 백업
+
+```bash
+# 초기 admin 임시 비밀번호 (아이디 admin, 첫 로그인에서 바꿔야 한다)
+kubectl -n k9s get secret k9s-k9s-web-initial-admin -o jsonpath='{.data.password}' | base64 -d; echo
+
+# 마스터 키 백업 — 저장된 kubeconfig 를 암호화하는 키라 잃으면 복구할 수 없다
+kubectl -n k9s get secret k9s-k9s-web-masterkey -o yaml > k9s-masterkey-backup.yaml
+```
+
+로그인한 뒤 관리자 설정 › 클러스터 관리에서 kubeconfig 를 붙여 넣어 클러스터를 등록한다. 앱은 자기 ServiceAccount 로 클러스터에 접근하지 않고, 등록한 kubeconfig 의 권한으로만 호출한다.
+
+Secret 이름은 `<릴리스 이름>-k9s-web-…` 이다 (위 예는 릴리스 `k9s`). 차트는 설치마다 무작위 값을 새로 만들고 업그레이드해도 유지한다. Argo CD·Flux 처럼 `helm template` 으로 배포한다면 아래 「GitOps」 항목처럼 Secret 을 미리 만들어야 한다.
+
+### 4. 업그레이드·삭제
+
+```bash
+helm repo update
+helm upgrade k9s k9s-web/k9s-web -n k9s -f values-prod.yaml            # 최신 차트
+helm upgrade k9s k9s-web/k9s-web -n k9s -f values-prod.yaml --version 0.2.0   # 버전 고정
+helm uninstall k9s -n k9s
+```
+
+`helm uninstall` 은 마스터 키·초기 admin Secret 과 데이터 PVC 를 **남긴다** (다시 설치하면 그대로 이어 쓴다). 완전히 지우려면 따로 지운다.
+
+```bash
+kubectl -n k9s delete secret/k9s-k9s-web-masterkey secret/k9s-k9s-web-initial-admin pvc/k9s-k9s-web-data
+```
+
+### 릴리스 (관리자용)
+
+이미지는 `docker.io/loveis/k9s-web:<appVersion>`. `Chart.yaml` 의 `version`(차트)·`appVersion`(이미지 태그)을 올리고 커밋한 뒤 `scripts/release.sh` 를 실행한다 — 이미지 빌드·푸시, `helm package`, `index.yaml` 갱신, `gh-pages` 브랜치 푸시까지 한다. README 화면 이미지는 `node scripts/readme-shots.mjs` 로 데모 데이터에서 다시 찍는다.
+
+## 소스로 빠른 시작 (개발)
 
 ```bash
 docker build -t k9s-web:dev .
@@ -62,7 +137,7 @@ kubectl -n k9s port-forward svc/k9s-k9s-web 8080:80
 ```bash
 kubectl -n k9s create secret generic k9s-masterkey --from-literal=master-key="$(openssl rand -base64 32)"
 kubectl -n k9s create secret generic k9s-admin --from-literal=password='<초기 임시 비밀번호>'
-helm upgrade --install k9s chart/k9s-web -n k9s --set publicOrigin=https://k9s.example.com \
+helm upgrade --install k9s k9s-web/k9s-web -n k9s --set publicOrigin=https://k9s.example.com \
   --set masterKey.existingSecret=k9s-masterkey --set initialAdmin.existingSecret=k9s-admin \
   --set autoGenerateSecrets=false
 ```
@@ -107,7 +182,7 @@ Ingress/LB 뒤에 배포하면 반드시 `--set trustProxy=true` 로 둔다. `fa
 ingress-nginx 예:
 
 ```bash
-helm upgrade --install k9s chart/k9s-web -n k9s --set publicOrigin=https://k9s.example.com \
+helm upgrade --install k9s k9s-web/k9s-web -n k9s --set publicOrigin=https://k9s.example.com \
   --set trustProxy=true --set ingress.enabled=true --set ingress.tls.secretName=k9s-tls
 ```
 
