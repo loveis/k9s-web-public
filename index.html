@@ -1,26 +1,72 @@
 <!DOCTYPE html>
-<!-- k9s-web Helm 저장소(GitHub Pages)의 첫 화면: 설치 방법 안내 -->
+<!-- k9s-web Helm 저장소(GitHub Pages)의 첫 화면: 화면 소개와 설치 방법 안내 -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>k9s-web Helm 저장소</title>
 <style>
-body{font:16px/1.6 system-ui,sans-serif;max-width:760px;margin:48px auto;padding:0 20px;color:#101828}
-pre{background:#f2f4f7;border-radius:8px;padding:14px 16px;overflow:auto;font-size:14px}
+body{font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:980px;margin:40px auto;padding:0 20px;color:#101828}
+h1{margin-bottom:4px}h2{margin-top:40px;border-bottom:1px solid #e1e6ec;padding-bottom:6px}h3{margin-top:26px}
+.sub{color:#667085;margin-top:0}
+pre{background:#f2f4f7;border-radius:8px;padding:14px 16px;overflow:auto;font-size:14px;line-height:1.5}
 code{font-family:ui-monospace,Consolas,monospace}
+p code,li code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:.92em}
 a{color:#175cd3}
+img{width:100%;border:1px solid #e1e6ec;border-radius:10px;box-shadow:0 4px 14px rgba(16,24,40,.08)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+figure{margin:0}figcaption{color:#667085;font-size:14px;margin-top:6px;text-align:center}
+@media (max-width:720px){.grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<h1>k9s-web Helm 저장소</h1>
-<p>브라우저에서 쓰는 k9s. 소스는 <a href="https://github.com/loveis/k9s-web-public">github.com/loveis/k9s-web-public</a>, 이미지는 <code>docker.io/loveis/k9s-web</code> 입니다.</p>
+<h1>k9s-web</h1>
+<p class="sub">브라우저에서 쓰는 k9s — 파드·로그·셸·YAML·알림을 웹에서. 소스 <a href="https://github.com/loveis/k9s-web-public">github.com/loveis/k9s-web-public</a> · 이미지 <code>docker.io/loveis/k9s-web</code></p>
+
+<figure><img src="https://raw.githubusercontent.com/loveis/k9s-web-public/main/screenshots/pods-logs.png" alt="파드 목록과 실시간 로그"><figcaption>파드 목록과 실시간 로그</figcaption></figure>
+<div class="grid">
+  <figure><img src="https://raw.githubusercontent.com/loveis/k9s-web-public/main/screenshots/configmap-yaml.png" alt="ConfigMap YAML"><figcaption>YAML 보기·편집</figcaption></figure>
+  <figure><img src="https://raw.githubusercontent.com/loveis/k9s-web-public/main/screenshots/notify-rules.png" alt="알림 규칙"><figcaption>알림 규칙</figcaption></figure>
+</div>
+
 <h2>설치</h2>
+<p>필요한 것: Kubernetes 1.19 이상, Helm 3 이상, <code>ReadWriteOnce</code> PVC 를 만들 수 있는 StorageClass. 외부에서 쓰려면 Ingress 컨트롤러(ingress-nginx 기준)와 HTTPS 인증서.</p>
+
+<h3>1. 저장소 추가</h3>
 <pre><code>helm repo add k9s-web https://loveis.github.io/k9s-web-public
-helm repo update
-helm install k9s k9s-web/k9s-web -n k9s --create-namespace \
-  --set publicOrigin=https://k9s.example.com \
-  --set ingress.enabled=true --set trustProxy=true</code></pre>
-<p>값 설명과 GitOps(Argo CD·Flux) 배포 시 주의사항은 <a href="https://github.com/loveis/k9s-web-public#readme">README</a> 를 보세요. 차트 목록은 <a href="index.yaml">index.yaml</a> 에 있습니다.</p>
+helm repo update</code></pre>
+
+<h3>2-A. 바로 써 보기 (port-forward)</h3>
+<pre><code>helm install k9s k9s-web/k9s-web -n k9s --create-namespace \
+  --set nodeEnv=development --set publicOrigin=http://localhost:8080
+kubectl -n k9s port-forward svc/k9s-k9s-web 8080:80     # http://localhost:8080</code></pre>
+
+<h3>2-B. 운영 설치 (Ingress + HTTPS)</h3>
+<p><code>values-prod.yaml</code> 예 (cert-manager 로 인증서 발급):</p>
+<pre><code>publicOrigin: https://k9s.example.com   # 브라우저에 치는 주소 (https 필수)
+trustProxy: true                        # Ingress 뒤에서는 true
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  tls:
+    secretName: k9s-web-tls</code></pre>
+<pre><code>helm install k9s k9s-web/k9s-web -n k9s --create-namespace -f values-prod.yaml</code></pre>
+
+<h3>3. 첫 로그인과 마스터 키 백업</h3>
+<pre><code># 초기 admin 임시 비밀번호 (아이디 admin, 첫 로그인에서 변경)
+kubectl -n k9s get secret k9s-k9s-web-initial-admin -o jsonpath='{.data.password}' | base64 -d; echo
+
+# 마스터 키 백업 — 잃으면 저장된 kubeconfig 를 복구할 수 없다
+kubectl -n k9s get secret k9s-k9s-web-masterkey -o yaml &gt; k9s-masterkey-backup.yaml</code></pre>
+<p>로그인한 뒤 관리자 설정 › 클러스터 관리에서 kubeconfig 를 등록한다. Argo CD·Flux 로 배포한다면 Secret 을 미리 만들고 <code>autoGenerateSecrets=false</code> 로 둔다 (<a href="https://github.com/loveis/k9s-web-public#gitops-argo-cd--flux-와-existingsecret">README 「GitOps」</a>).</p>
+
+<h3>4. 업그레이드·삭제</h3>
+<pre><code>helm repo update
+helm upgrade k9s k9s-web/k9s-web -n k9s -f values-prod.yaml
+helm uninstall k9s -n k9s     # 마스터 키·admin Secret 과 데이터 PVC 는 남는다</code></pre>
+
+<p>값 전체와 자세한 설명은 <a href="https://github.com/loveis/k9s-web-public#readme">README</a>, 차트 목록은 <a href="index.yaml">index.yaml</a>.</p>
 </body>
 </html>
