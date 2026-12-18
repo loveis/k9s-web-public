@@ -1,7 +1,7 @@
 // 변경 작업 API: guard(권한) → K8s 호출 → 감사(ok/deny/fail). view 권한은 403+deny 감사, grant 없음은 404
-import { authorizeCluster } from '../authz/perm.ts';
+import { PROTECTED_NS_MESSAGE, authorizeCluster } from '../authz/perm.ts';
 import { K8sError } from '../k8s/client.ts';
-import { ACTION_KINDS, ActionError, checkApply, doApply, doCordon, doDecode, doDelete, doRestart, doScale, doSuspend, doTrigger, type Action, type ActionOut } from '../k8s/actions.ts';
+import { ACTION_KINDS, ActionError, USER_APPLY_KINDS, checkApply, doApply, doCordon, doDecode, doDelete, doRestart, doScale, doSuspend, doTrigger, type Action, type ActionOut } from '../k8s/actions.ts';
 import { KINDS } from '../k8s/kinds.ts';
 import { audit, send, sendErr, type ApiCtx, type Obj } from './http.ts';
 import { NAME_RE } from './resources.ts';
@@ -47,7 +47,8 @@ export async function handleMutations(c: ApiCtx): Promise<boolean> {
   };
 
   if (!k) return fail(404, 'unknown_kind', '알 수 없는 종류입니다.');
-  if (t.action === 'apply' && t.kindKey === 'secrets') return fail(400, 'secret_apply', 'Secret 은 YAML 로 적용할 수 없습니다.');
+  if (t.action === 'apply' && !USER_APPLY_KINDS.includes(t.kindKey) && c.auth.user.role !== 'admin') return fail(403, 'admin_only', '이 종류의 YAML 편집은 관리자만 할 수 있습니다.');
+  if (t.action === 'apply' && t.kindKey === 'ns' && c.config.protectedNs.includes(t.name)) return fail(403, 'protected_namespace', PROTECTED_NS_MESSAGE);
   if (!ACTION_KINDS[t.action].includes(t.kindKey)) return fail(400, 'unsupported_kind', `${t.kindKey} 에는 ${t.action} 을(를) 쓸 수 없습니다.`);
   if (!(k.namespaced ? NAME_RE.test(t.ns) : t.ns === '-') || !NAME_RE.test(t.name)) return fail(400, 'invalid_name', '이름 형식이 올바르지 않습니다.');
   const rt = registry.runtime(t.cid);

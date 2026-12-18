@@ -43,7 +43,7 @@ test('restart: restartedAt annotation, 감사 ok', async () => {
   assert.equal((await call('POST', R('cm', 'cfg', '/restart'), {})).status, 400);
 });
 
-test('apply: cm·pod 는 반영, 대상 불일치·Secret·미지원 종류는 400 + fail 감사이고 K8s 는 그대로', async () => {
+test('apply: cm·pod 는 반영, 대상 불일치·미지원 종류는 400 + fail 감사이고 K8s 는 그대로', async () => {
   const cur = await call('GET', R('cm', 'cfg'));
   assert.ok(cur.json.yaml.includes('k: v1') && !cur.json.yaml.includes('managedFields'));
   const edited = cur.json.yaml.replace('k: v1', 'k: v2');
@@ -63,12 +63,27 @@ test('apply: cm·pod 는 반영, 대상 불일치·Secret·미지원 종류는 4
   const otherNs = await call('PUT', R('cm', 'cfg', '/yaml'), { yaml: edited.replace(`namespace: ${NS}`, 'namespace: default') });
   assert.equal(otherNs.status, 400);
 
-  const sec = await call('PUT', R('secrets', 'creds', '/yaml'), { yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: creds\n  namespace: ' + NS + '\ndata: {user: eA==}\n' });
-  assert.equal(sec.status, 400);
-  assert.equal(kget('-n', NS, 'secret', 'creds').data.user, B64(SECRET_PLAIN.user));
-  assert.equal((await call('PUT', R('svc', 'x', '/yaml'), { yaml: 'a: 1' })).status, 400);
+  assert.equal((await call('PUT', R('events', 'x', '/yaml'), { yaml: 'a: 1' })).status, 400);
   assert.equal((await call('PUT', R('cm', 'cfg', '/yaml'), { yaml: '' })).status, 400);
   assert.equal(kget('-n', NS, 'cm', 'cfg').data.k, 'v2');
+});
+
+test('apply(관리자): Secret 은 decode 의 편집용 YAML(stringData) 로 값을 바꾸고, binary 값은 data 로 남는다', async () => {
+  const dec = await call('POST', R('secrets', 'creds', '/decode'), {});
+  assert.equal(dec.status, 200); assert.ok(dec.json.yaml.includes('stringData:') && dec.json.yaml.includes(`user: ${SECRET_PLAIN.user}`));
+  const r = await call('PUT', R('secrets', 'creds', '/yaml'), { yaml: dec.json.yaml.replace(`user: ${SECRET_PLAIN.user}`, 'user: changed') });
+  assert.equal(r.status, 200); assert.ok(!r.json.yaml.includes('changed'), '응답 YAML 에 값 없음');
+  const s = kget('-n', NS, 'secret', 'creds');
+  assert.equal(s.data.user, B64('changed')); assert.equal(s.data.pass, B64(SECRET_PLAIN.pass)); assert.equal(s.data.bin, Buffer.from([0xff, 0xfe, 0x00, 0x80]).toString('base64'));
+  const back = await call('PUT', R('secrets', 'creds', '/yaml'), { yaml: dec.json.yaml });
+  assert.equal(back.status, 200); assert.equal(kget('-n', NS, 'secret', 'creds').data.user, B64(SECRET_PLAIN.user));
+});
+
+test('apply(관리자): CronJob 같은 다른 종류도 반영된다', async () => {
+  const cj = await call('GET', R('cronjobs', 'cj'));
+  const r = await call('PUT', R('cronjobs', 'cj', '/yaml'), { yaml: cj.json.yaml.replace(/^metadata:\n/m, 'metadata:\n  labels:\n    edited: "yes"\n') });
+  assert.equal(r.status, 200);
+  assert.equal(kget('-n', NS, 'cronjob', 'cj').metadata.labels.edited, 'yes');
 });
 
 test('trigger: CronJob 으로 Job 이 만들어지고 소유자·annotation 이 붙는다, suspend 토글', async () => {

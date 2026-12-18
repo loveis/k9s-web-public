@@ -25,6 +25,9 @@ export const isAdm=(u=ACC)=>u?.role==='admin';
 
 export const perm=(c,u=ACC)=>!u||!c?'':isAdm(u)?'edit':(u.g[c.id]||'');
 
+/** YAML 편집 가능한 종류: 일반 사용자는 pods·deploy·cm, 실제 서버의 관리자는 events 를 뺀 전부 (프로토타입 fixture 는 디자인 그대로) */
+export const yamlEditable=k=>['pods','deploy','cm'].includes(k)||(!sim.fixture&&isAdm()&&!!k&&!['events','pulses','xray','admin'].includes(k));
+
 export const myCl=()=>CL.filter(c=>perm(c));
 
 export const curCl=()=>CL.find(c=>c.id===S.cluster)||myCl()[0]||CL[0];

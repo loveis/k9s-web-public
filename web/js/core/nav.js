@@ -7,7 +7,7 @@ import {closeDrawer,openDrawer,renderDrawer,renderTab,tabsFor,yamlOf} from '../v
 import {confirmDelete,pfModal,restart,scaleModal,toast} from '../views/modals.js';
 import {renderXrTree,xrDrill} from '../views/xray.js';
 import {KN} from '../views/ctxmenu.js';
-import {curCl,mut,protWhy,roWhy} from '../auth/accounts.js';
+import {curCl,mut,protWhy,roWhy,yamlEditable} from '../auth/accounts.js';
 import {audit} from '../admin/audit.js';
 import {forcedPw} from '../auth/login.js';
 /* ───────── 이동 ───────── */
@@ -40,7 +40,7 @@ export function act(a){
   ({describe:()=>S.dr?setTab('describe'):openDrawer('describe'),yaml:()=>S.dr?setTab('yaml'):openDrawer('yaml'),logs:()=>S.dr?setTab('logs'):openDrawer('logs'),
    shell:()=>['deploy','sts'].includes(v)?scaleModal():v==='cronjobs'?null:S.dr?setTab('shell'):openDrawer('shell'),
    scale:scaleModal,restart,pf:pfModal,delete:confirmDelete,pods:()=>{if(S.view==='xray'&&S.dr)return xrDrill();if(S.dr)closeDrawer();drill()},jobs:()=>S.view==='xray'&&S.dr?xrDrill():drill(),object:()=>openDrawer(),switch:drill,
-   edit:()=>{if(!['pods','deploy','cm'].includes(v))return;if(!S.dr)openDrawer('yaml');if(!sim.fixture&&!S.dr.det)return toast('YAML 을 불러오는 중입니다 — 잠시 뒤 다시 눌러 주세요');S.dr.tab='yaml';S.dr.edit=true;renderDrawer();setTimeout(()=>$('#yed')?.focus(),0)},
+   edit:async()=>{if(!yamlEditable(v))return;if(!S.dr)openDrawer('yaml');if(!sim.fixture&&!S.dr.det)return toast('YAML 을 불러오는 중입니다 — 잠시 뒤 다시 눌러 주세요');if(v==='secrets'&&!(await sim.secretYaml()))return;S.dr.tab='yaml';S.dr.edit=true;renderDrawer();setTimeout(()=>$('#yed')?.focus(),0)},
    decode:()=>sim.decode(),trigger:()=>sim.trigger(),suspend:()=>sim.suspend(),cordon:()=>sim.cordon(),
    close:closeDrawer,cancelEdit:()=>{S.dr.edit=false;renderTab()},apply:()=>sim.apply(),
    copy:()=>{navigator.clipboard?.writeText(yamlOf(S.dr));toast('YAML 을 복사했습니다')}}[a]||(()=>{}))();

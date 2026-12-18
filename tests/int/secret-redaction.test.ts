@@ -59,7 +59,9 @@ test('값은 decode 로만: view 는 403, edit 는 200, 감사에는 값이 없�
   assert.equal((app.db.prepare("SELECT COUNT(*) AS n FROM audit WHERE act='decode' AND res='deny'").get() as { n: number }).n, 1);
 });
 
-test('Secret 은 YAML 로 적용할 수 없다', async () => {
-  const r = await app.call('PUT', `/api/c/${cid}/r/secrets/${NS}/creds/yaml`, { cookie: admin, body: { yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: creds\n  namespace: ' + NS + '\n' } });
-  assert.equal(r.status, 400);
+test('Secret YAML 적용(관리자) 응답·감사에는 값이 없다', async () => {
+  const y = (await app.call('POST', `/api/c/${cid}/r/secrets/${NS}/creds/decode`, { cookie: admin, body: {} })).json.yaml;
+  const r = await app.call('PUT', `/api/c/${cid}/r/secrets/${NS}/creds/yaml`, { cookie: admin, body: { yaml: y } });
+  assert.equal(r.status, 200); clean('apply 응답', r.json);
+  clean('감사 전체', app.db.prepare('SELECT * FROM audit').all());
 });

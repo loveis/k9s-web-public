@@ -8,7 +8,7 @@ import {objEvents,openDrawer,openDrawerFor,renderDrawer,tabsFor} from './drawer.
 import {toast} from './modals.js';
 import {act,drill,go,jumpTo,setNs,setTab} from '../core/nav.js';
 import {XK,XR,XROWS,renderXrTree,xrFollow,xrToggle} from './xray.js';
-import {curCl,mut,protWhy,roWhy} from '../auth/accounts.js';
+import {curCl,mut,protWhy,roWhy,yamlEditable} from '../auth/accounts.js';
 import {key} from '../core/events.js';
 /* ───────── 컨텍스트 메뉴 ───────── */
 export const CTX={open:false,items:[],sel:0};
@@ -56,7 +56,7 @@ export function ctxItems(kind,r,node){
   if(['deploy','sts'].includes(kind))L.push(I('관리','레플리카 수 조정','s','scale',run('scale')));
   if(['deploy','sts','ds'].includes(kind))L.push(I('관리','롤링 재시작','r','refresh',run('restart')));
   if(['pods','svc'].includes(kind))L.push(I('관리','포트포워드','Shift+F','plug',run('pf'),{dis:kind==='pods'&&!run2(r)&&'Running 파드에서만'}));
-  if(['pods','deploy','cm'].includes(kind))L.push(I('관리','YAML 편집','e','edit',run('edit')));
+  if(yamlEditable(kind))L.push(I('관리','YAML 편집','e','edit',run('edit')));
   if(kind==='cronjobs')L.push(I('관리','지금 실행','t','play',run('trigger')),I('관리',r.suspend?'일정 재개':'일정 중지','Shift+S','pause',run('suspend')));
   if(kind==='nodes')L.push(I('관리',r.unsched?'Uncordon — 스케줄 다시 받기':'Cordon — 새 파드 받지 않기','c','server',run('cordon')));
   // 복사

@@ -1,23 +1,26 @@
 // 변경 작업의 K8s 호출부: delete·scale·restart·apply·trigger·suspend·cordon·decode (권한·감사는 api/mutations.ts 가 맡는다)
 import { randomInt } from 'node:crypto';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 import type { K8sClient } from './client.ts';
 import { KINDS, objectPath } from './kinds.ts';
-import { toYaml } from './yaml-filter.ts';
+import { filterObject, toYaml } from './yaml-filter.ts';
 
 export type Action = 'delete' | 'scale' | 'restart' | 'apply' | 'trigger' | 'suspend' | 'cordon' | 'decode';
 
-/** 작업별로 허용하는 종류 (디자인 MUT 와 drawer 편집 허용 목록: pods·deploy·cm) */
+/** 작업별로 허용하는 종류. apply 는 events 를 뺀 전부지만 USER_APPLY_KINDS 밖은 관리자만 (api/mutations.ts) */
 export const ACTION_KINDS: Record<Action, readonly string[]> = {
   delete: ['pods', 'deploy', 'sts', 'ds', 'jobs', 'cronjobs', 'svc', 'ing', 'cm', 'secrets', 'pvc'],
   scale: ['deploy', 'sts'],
   restart: ['deploy', 'sts', 'ds'],
-  apply: ['pods', 'deploy', 'cm'],
+  apply: ['pods', 'deploy', 'sts', 'ds', 'rs', 'jobs', 'cronjobs', 'svc', 'ing', 'cm', 'secrets', 'pvc', 'nodes', 'ns'],
   trigger: ['cronjobs'],
   suspend: ['cronjobs'],
   cordon: ['nodes'],
   decode: ['secrets'],
 };
+
+/** 일반 사용자(edit 권한)도 YAML 을 적용할 수 있는 종류 */
+export const USER_APPLY_KINDS: readonly string[] = ['pods', 'deploy', 'cm'];
 
 export const MAX_REPLICAS = 20;
 export const APPLY_MAX_BYTES = 262_144;
@@ -98,7 +101,12 @@ export async function doDecode(c: Client, ns: string, name: string): Promise<Act
     try { data[k] = { value: new TextDecoder('utf-8', { fatal: true }).decode(buf), binary: false }; }
     catch { data[k] = { value: String(v), binary: true }; }
   }
-  return { msg: `${Object.keys(data).length}개 키`, body: { data } };
+  // 편집용 YAML: 값을 stringData(UTF-8) 로 펼치고, UTF-8 이 아닌 값은 data(base64) 로 둔다
+  const ed = filterObject(s), sd: Record<string, string> = {}, bin: Record<string, string> = {};
+  for (const [k, v] of Object.entries(data)) (v.binary ? bin : sd)[k] = v.value;
+  if (Object.keys(bin).length) ed.data = bin;
+  ed.stringData = sd;
+  return { msg: `${Object.keys(data).length}개 키`, body: { data, yaml: stringify(ed, { lineWidth: 0 }) } };
 }
 
 /** apiVersion 문자열: 'apis/apps/v1' → 'apps/v1', 'api/v1' → 'v1' */
@@ -136,24 +144,31 @@ export function findUnsafePodSpec(spec: unknown, base: string): string[] {
   return out;
 }
 
+/** 종류별 파드 스펙 위치 (안전 검사용) */
+const POD_SPEC_AT: Record<string, string> = {
+  pods: 'spec', deploy: 'spec.template.spec', sts: 'spec.template.spec', ds: 'spec.template.spec', rs: 'spec.template.spec',
+  jobs: 'spec.template.spec', cronjobs: 'spec.jobTemplate.spec.template.spec',
+};
+const at = (o: any, path: string): unknown => path.split('.').reduce((v, k) => (isObj(v) ? v[k] : undefined), o);
+
 /**
- * YAML 적용 전 검사 (§3.4): 종류 제한(pods·deploy·cm), Secret 거부, 본문의 kind·namespace·name 이 URL 과 같아야 한다.
- * 통과하면 status·managedFields 를 뗀 객체를 돌려준다.
+ * YAML 적용 전 검사 (§3.4): 종류 제한(events 제외), 본문의 kind·apiVersion·namespace·name 이 URL 과 같아야 한다.
+ * 파드 템플릿을 가진 종류는 노드 탈출 필드를 거부한다. 통과하면 status·managedFields 를 뗀 객체를 돌려준다.
  */
 export function checkApply(kind: string, ns: string, name: string, text: unknown): ApplyCheck {
-  const def = KINDS[kind];
-  if (kind === 'secrets') return { ok: false, status: 400, message: 'Secret 은 YAML 로 적용할 수 없습니다.' };
-  if (!def || !ACTION_KINDS.apply.includes(kind)) return { ok: false, status: 400, message: '이 종류는 YAML 편집을 지원하지 않습니다 (pods·deploy·cm 만).' };
+  const def = Object.hasOwn(KINDS, kind) ? KINDS[kind] : undefined;
+  if (!def || !ACTION_KINDS.apply.includes(kind)) return { ok: false, status: 400, message: '이 종류는 YAML 편집을 지원하지 않습니다.' };
   if (typeof text !== 'string' || !text.trim()) return { ok: false, status: 400, message: 'yaml 이 비어 있습니다.' };
   if (Buffer.byteLength(text) > APPLY_MAX_BYTES) return { ok: false, status: 400, message: 'YAML 이 너무 큽니다.' };
   let obj: any;
   try { obj = parse(text, { maxAliasCount: 20, uniqueKeys: true }); } catch (e) { return { ok: false, status: 400, message: `YAML 문법 오류: ${(e instanceof Error ? e.message : String(e)).split('\n')[0]}` }; }
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, status: 400, message: 'YAML 최상위는 객체여야 합니다.' };
-  if (obj.kind === 'Secret') return { ok: false, status: 400, message: 'Secret 은 YAML 로 적용할 수 없습니다.' };
   const md = obj.metadata ?? {};
-  if (obj.kind !== def.objKind || obj.apiVersion !== apiVersionOf(def.base) || md.name !== name || md.namespace !== ns) return { ok: false, status: 400, message: '대상 불일치' };
-  if (kind === 'pods' || kind === 'deploy') {
-    const paths = kind === 'pods' ? findUnsafePodSpec(obj.spec, 'spec') : findUnsafePodSpec(obj.spec?.template?.spec, 'spec.template.spec');
+  const nsOk = def.namespaced ? md.namespace === ns : md.namespace == null;
+  if (obj.kind !== def.objKind || obj.apiVersion !== apiVersionOf(def.base) || md.name !== name || !nsOk) return { ok: false, status: 400, message: '대상 불일치' };
+  const specAt = POD_SPEC_AT[kind];
+  if (specAt) {
+    const paths = findUnsafePodSpec(at(obj, specAt), specAt);
     if (paths.length) return { ok: false, status: 400, code: 'unsafe_pod_spec', paths, message: `안전하지 않은 파드 스펙이라 적용할 수 없습니다 — ${paths.join(', ')}` };
   }
   delete obj.status;

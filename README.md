@@ -208,6 +208,7 @@ kubectl port-forward -n <ns> <kind>/<name> <local>:<remote> --context <ctx>
 
 - `view`: 목록·상세·YAML(Secret 값 제외)·로그·XRay·알림 읽기.
 - `edit` 가 필요한 작업: 삭제, 스케일, 재시작, YAML 적용(PUT), 크론잡 trigger/suspend, 노드 cordon, **셸(exec), Secret 값 보기(decode), 포트포워드 명령**.
+- YAML 편집(적용)은 Pod·Deployment·ConfigMap 은 `edit` 사용자도, 그 밖의 종류(Service·Ingress·CronJob·Secret·Node·Namespace 등, Event 제외)는 **admin 만** 된다(403 `admin_only`). Secret 은 편집을 열 때 decode(감사)로 값을 `stringData` 로 펼쳐 보여 주고, 적용 응답·감사에는 값이 남지 않는다.
 - 서버가 REST·WS 모두에서 403 으로 강제하고 거부도 감사(`deny`)에 남긴다.
 
 ### 보호된 네임스페이스와 위험한 파드 스펙
@@ -216,7 +217,7 @@ k9s-web 이 돌아가는 클러스터에서 edit 권한을 가진 사용자가 �
 
 - **보호된 네임스페이스**: env `K9SWEB_PROTECTED_NS`(쉼표 목록) = Helm 값 `protectedNamespaces`. 차트는 목록에 **릴리스 네임스페이스를 항상 더한다**(기본 `kube-system` + 릴리스 ns). 개발 서버에서 env 가 없으면 `kube-system` 만이다.
 - 보호된 네임스페이스에서는 **exec, Secret 디코드, YAML 적용(PUT), 삭제, 포트포워드 명령**을 **admin 을 포함한 모든 사용자에게, 어느 클러스터에서나** 403 `protected_namespace` 로 거부하고 감사 `deny` 를 남긴다. 목록·상세(Secret 값 가림)·로그 읽기는 그대로 된다. 이름만으로는 어느 클러스터가 k9s-web 을 호스팅하는지 알 수 없으므로 **같은 이름의 네임스페이스는 다른 클러스터에서도 막힌다**(의도된 동작). 화면은 `/api/me` 의 `protectedNs` 로 해당 작업을 미리 막고 "보호된 네임스페이스라 변경할 수 없습니다" 를 보여 준다. scale·restart 등 나머지 변경은 이 규칙의 대상이 아니다(기존 view/edit·ro 규칙만 적용).
-- **위험한 파드 스펙 거부**: 파드와 Deployment(`spec.template.spec`)의 YAML 적용에서 `hostPID`·`hostIPC`·`hostNetwork`, `hostPath` 볼륨, `privileged`·`allowPrivilegeEscalation: true`, `NET_BIND_SERVICE` 외 capability 추가(SYS_ADMIN·NET_ADMIN·ALL 포함), `procMount: Unmasked`(container·initContainer·ephemeralContainer)를 400 `unsafe_pod_spec` 으로 거부하고 위반한 JSON 경로 목록(`paths`)을 돌려준다.
+- **위험한 파드 스펙 거부**: 파드 템플릿을 가진 종류(Pod `spec`, Deployment·StatefulSet·DaemonSet·ReplicaSet·Job `spec.template.spec`, CronJob `spec.jobTemplate.spec.template.spec`)의 YAML 적용에서 `hostPID`·`hostIPC`·`hostNetwork`, `hostPath` 볼륨, `privileged`·`allowPrivilegeEscalation: true`, `NET_BIND_SERVICE` 외 capability 추가(SYS_ADMIN·NET_ADMIN·ALL 포함), `procMount: Unmasked`(container·initContainer·ephemeralContainer)를 400 `unsafe_pod_spec` 으로 거부하고 위반한 JSON 경로 목록(`paths`)을 돌려준다.
 - 이 검사는 앱이 YAML 로 적용하는 경로만 막는다. **대상 클러스터에 Pod Security Admission(restricted/baseline)을 켜는 것을 여전히 권장한다.**
 
 ## 설계와 달라지는 점 (계획 §11, 사용자 승인됨)

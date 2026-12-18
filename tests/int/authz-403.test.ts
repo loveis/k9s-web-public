@@ -85,6 +85,13 @@ test('edit 사용자는 변경할 수 있다 (같은 요청이 200)', async () =
   assert.equal(dec.json.data.user.value, SECRET_PLAIN.user); void B64;
 });
 
+test('edit 사용자: pods·deploy·cm 밖의 YAML 적용은 403 admin_only 이고 K8s 는 그대로', async () => {
+  const y = 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: creds\n  namespace: ' + NS + '\nstringData: {user: HACK}\n';
+  const r = await app.call('PUT', R('secrets', 'creds', '/yaml'), { cookie: editor, body: { yaml: y } });
+  assert.equal(r.status, 403); assert.equal(r.json.error, 'admin_only');
+  assert.equal(kget('-n', NS, 'secret', 'creds').data.user, B64(SECRET_PLAIN.user));
+});
+
 test('일반 사용자는 감사 조회·CSV 를 못 한다 (403), 비로그인은 401', async () => {
   for (const cookie of [viewer, editor]) {
     assert.equal((await app.call('GET', '/api/audit', { cookie })).status, 403);

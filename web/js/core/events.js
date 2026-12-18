@@ -11,7 +11,7 @@ import {closeModal,drawPal,help,modalKey,palGo,palSel,palette,scDiff,set_palSel,
 import {act,back,drill,go,jumpTo,setNs,setTab} from './nav.js';
 import {XR,renderXrTree,renderXray,xrEnter,xrFollow,xrKey,xrToggle} from '../views/xray.js';
 import {CTX,closeCtx,ctxKey,ctxOpenAt,ctxRun,ctxShow,selRow} from '../views/ctxmenu.js';
-import {switchCluster} from '../auth/accounts.js';
+import {switchCluster,yamlEditable} from '../auth/accounts.js';
 import {sim} from '../data/sim.js';
 import {F,PW,kcSync,readKc,renderAdmin,renderPwRules} from '../admin/admin.js';
 import {UF,setGrant} from '../admin/users.js';
@@ -122,6 +122,7 @@ export function key(k){
       if(!R)return;
       if(k==='d')return act('describe');
       if(k==='y'&&has('y'))return act('yaml');
+      if(k==='e'&&!has('e')&&yamlEditable(S.view))return act('edit');
       const m=has(k);if(m)return act(m[1]);
       return;
     }

@@ -59,13 +59,20 @@ async function cordon(){
   if(j)toast(`node/${r.name} ${j.unschedulable?'cordoned':'uncordoned'}`);
 }
 
-/** YAML 편집 적용: 서버가 종류(pods·deploy·cm)·대상 일치를 다시 검사한다. 실패하면 편집 상태를 유지한다 */
+/** YAML 편집 적용: 서버가 종류·권한(pods·deploy·cm 밖은 관리자만)·대상 일치를 다시 검사한다. 실패하면 편집 상태를 유지한다 */
 async function apply(){
   const d=S.dr,v=d.kind,y=$('#yed')?.value??'';
   const j=ok(await api.mutate.apply(curCl().id,v,d.row.ns,d.row.name,y));
   if(!j)return;
-  d.edit=false;d.det=d.det?{...d.det,yaml:j.yaml}:d.det;d.detKey='';
+  d.edit=false;d.edYaml=null;d.det=d.det?{...d.det,yaml:j.yaml}:d.det;d.detKey='';
   toast(`${v}/${d.row.name} configured (kubectl apply)`);renderTab();
+}
+
+/** Secret 편집용 YAML: 서버가 값을 stringData 로 펼쳐 준다 (decode 권한·감사). 성공하면 true */
+async function secretYaml(){
+  const d=S.dr,j=ok(await api.mutate.post(curCl().id,'secrets',d.row.ns,d.row.name,'decode'));
+  if(!j||S.dr!==d)return false;
+  d.edYaml=j.yaml;return true;
 }
 
 /** Secret 값 보기/가리기: 보일 때만 서버에서 디코딩해 받고(edit 권한·감사 decode), 다시 가리면 값을 버린다 */
@@ -105,7 +112,7 @@ export const sim={
   demoAccounts:null,
   hx:n=>'0'.repeat(n),
   /* 변경 작업 (P3) */
-  doDelete,doScale,restart,trigger,suspend,cordon,apply,decode,
+  doDelete,doScale,restart,trigger,suspend,cordon,apply,decode,secretYaml,
   /* 포트포워드 명령 (P4). 로그·셸은 fixture 에서만 sim 이 채운다 */
   doPf,pfOpen,copyPf,
   logsFor:()=>[],prevLogs:()=>[],logLine:()=>null,shExec:()=>{},

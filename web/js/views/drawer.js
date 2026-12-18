@@ -10,7 +10,7 @@ import {closeLogs,renderLogs,stopLogs} from './logs.js';
 import {closeShell,renderShell} from './shell.js';
 import {jumpTo} from '../core/nav.js';
 import {api} from '../data/api.js';
-import {curCl} from '../auth/accounts.js';
+import {curCl,yamlEditable} from '../auth/accounts.js';
 /* ───────── 상세 패널 ───────── */
 export function tabsFor(kind){return kind==='pods'?['describe','yaml','logs','shell','events']:kind==='jobs'?['describe','yaml','logs','events']:kind==='events'?['describe']:['describe','yaml','events']}
 
@@ -54,8 +54,8 @@ export function renderDrawer(){
 export function renderTab(){
   const d=S.dr,b=$('#dbody');stopLogs();if(d.tab!=='logs')closeLogs();if(d.tab!=='shell')closeShell();
   if(d.tab==='describe')b.innerHTML=describe(d.kind,d.row)+descText(d);
-  else if(d.tab==='yaml')b.innerHTML=d.edit?`<div class="edbar"><span class="chip run">편집 중</span><span>저장하면 클러스터에 바로 적용됩니다.</span><div class="sp"></div><button class="btn s" data-act="cancelEdit">취소</button><button class="btn s p" data-act="apply">적용 <kbd style="background:#243145;color:#fff;border-color:#475467">Ctrl+S</kbd></button></div><textarea class="yed" id="yed" spellcheck="false">${esc(yamlOf(d))}</textarea>`
-    :`<div class="edbar"><span>${d.kind==='secrets'?'data 값은 가려서 보여줍니다. <kbd>x</kbd> 로 디코딩해서 봅니다.':'managedFields 는 숨겼습니다.'}</span><div class="sp"></div><button class="btn s" data-act="copy">복사</button>${['pods','deploy','cm'].includes(d.kind)?`<button class="btn s" data-act="edit">${ic('edit','s')}편집 <kbd>e</kbd></button>`:''}</div><pre class="yaml">${hlYaml(yamlOf(d))}</pre>`;
+  else if(d.tab==='yaml')b.innerHTML=d.edit?`<div class="edbar"><span class="chip run">편집 중</span><span>${d.kind==='secrets'?'값이 평문(stringData)으로 보입니다. 저장하면 클러스터에 바로 적용됩니다.':'저장하면 클러스터에 바로 적용됩니다.'}</span><div class="sp"></div><button class="btn s" data-act="cancelEdit">취소</button><button class="btn s p" data-act="apply">적용 <kbd style="background:#243145;color:#fff;border-color:#475467">Ctrl+S</kbd></button></div><textarea class="yed" id="yed" spellcheck="false">${esc(d.kind==='secrets'&&d.edYaml?d.edYaml:yamlOf(d))}</textarea>`
+    :`<div class="edbar"><span>${d.kind==='secrets'?'data 값은 가려서 보여줍니다. <kbd>x</kbd> 로 디코딩해서 봅니다.':'managedFields 는 숨겼습니다.'}</span><div class="sp"></div><button class="btn s" data-act="copy">복사</button>${yamlEditable(d.kind)?`<button class="btn s" data-act="edit">${ic('edit','s')}편집 <kbd>e</kbd></button>`:''}</div><pre class="yaml">${hlYaml(yamlOf(d))}</pre>`;
   else if(d.tab==='events'){const evs=evsOf(d);b.innerHTML=evs.length?`<div class="dcard"><table class="tb2"><tr><th>TYPE</th><th>REASON</th><th>AGE</th><th>MESSAGE</th></tr>${evs.map(e=>`<tr><td>${stChip(e.type,e.type==='Warning'?'warn':'wait')}</td><td><b>${esc(e.reason)}</b><br><span class="chip mo">×${e.count}</span></td><td class="m">${ageS(nowM()-e.last)}</td><td class="evm">${esc(e.msg)}</td></tr>`).join('')}</table></div>`:'<div class="none"><b>이벤트 없음</b>최근 1시간 동안 이 리소스에 기록된 이벤트가 없습니다.</div>'}
   else if(d.tab==='logs')renderLogs();
   else if(d.tab==='shell')renderShell();
