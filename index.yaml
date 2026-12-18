@@ -2,8 +2,19 @@ apiVersion: v1
 entries:
   k9s-web:
   - apiVersion: v2
+    appVersion: 0.1.2
+    created: "2026-12-18T17:36:52.9714761+09:00"
+    description: 브라우저에서 쓰는 k9s (Node.js + SQLite, replica 1)
+    digest: 7f757befc0f75f630d8694bfe3d45e96ffc55eb66928d21a7ff927cef967c923
+    icon: https://raw.githubusercontent.com/kubernetes/kubernetes/master/logo/logo.png
+    name: k9s-web
+    type: application
+    urls:
+    - https://loveis.github.io/k9s-web-public/k9s-web-0.2.1.tgz
+    version: 0.2.1
+  - apiVersion: v2
     appVersion: 0.1.1
-    created: "2026-12-17T15:23:57.3295003+09:00"
+    created: "2026-12-18T17:36:52.9682768+09:00"
     description: 브라우저에서 쓰는 k9s (Node.js + SQLite, replica 1)
     digest: 5c0cb767074d4224705104c58083d8b35d5c3cd7cb2078f80b9f06250cbc7237
     icon: https://raw.githubusercontent.com/kubernetes/kubernetes/master/logo/logo.png
@@ -12,4 +23,4 @@ entries:
     urls:
     - https://loveis.github.io/k9s-web-public/k9s-web-0.2.0.tgz
     version: 0.2.0
-generated: "2026-12-17T15:23:57.3263298+09:00"
+generated: "2026-12-18T17:36:52.9642251+09:00"
